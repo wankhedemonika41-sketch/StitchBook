@@ -77,10 +77,15 @@ const orderSchema = new mongoose.Schema(
     trackingToken: {
       type: String,
       required: true,
-      unique: true
+      unique: true,
+      select: false
     }
   },
-  { timestamps: true }
+  {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+}
 );
 
 // Calculate remaining payment automatically

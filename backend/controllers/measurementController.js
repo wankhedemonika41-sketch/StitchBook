@@ -48,7 +48,10 @@ const garmentFields = {
 // 1. Add new measurement version
 export const addMeasurement = async (req, res) => {
   try {
-    const { customerId, garmentType, measurements } = req.body;
+    const { garmentType, measurements } = req.body;
+
+    // Read customer ID from the new URL or old request body
+    const customerId = req.params.id || req.body.customerId;
 
     if (!customerId || !garmentType || !measurements) {
       return res.status(400).json({
@@ -164,7 +167,8 @@ export const addMeasurement = async (req, res) => {
 // 2. Get all measurement history for a customer
 export const getCustomerMeasurements = async (req, res) => {
   try {
-    const { customerId } = req.params;
+    // Read customer ID from the new URL parameter
+    const customerId = req.params.id || req.params.customerId;
 
     if (!mongoose.Types.ObjectId.isValid(customerId)) {
       return res.status(400).json({
@@ -204,7 +208,10 @@ export const getCustomerMeasurements = async (req, res) => {
 // 3. Get latest measurement for a customer and garment
 export const getLatestMeasurement = async (req, res) => {
   try {
-    const { customerId, garmentType } = req.params;
+    const { garmentType } = req.params;
+
+    // Read customer ID from the new URL parameter
+    const customerId = req.params.id || req.params.customerId;
 
     if (!mongoose.Types.ObjectId.isValid(customerId)) {
       return res.status(400).json({
@@ -249,7 +256,10 @@ export const getLatestMeasurement = async (req, res) => {
 // 4. Get measurement history for a specific garment
 export const getGarmentMeasurementHistory = async (req, res) => {
   try {
-    const { customerId, garmentType } = req.params;
+    const { garmentType } = req.params;
+
+    // Read customer ID from the new URL parameter
+    const customerId = req.params.id || req.params.customerId;
 
     if (!mongoose.Types.ObjectId.isValid(customerId)) {
       return res.status(400).json({

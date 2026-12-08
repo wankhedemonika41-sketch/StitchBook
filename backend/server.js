@@ -7,7 +7,9 @@ import connectDB from "./config/db.js";
 import configureDNS from "./config/dns.js";
 import authRoutes from "./routes/authRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
-import measurementRoutes from "./routes/measurementRoutes.js";
+import orderRoutes from "./routes/orderRoutes.js";
+import staffRoutes from "./routes/staffRoutes.js";
+import { trackOrderPublic } from "./controllers/orderController.js";
 
 // Load environment variables
 dotenv.config();
@@ -32,11 +34,19 @@ app.use(express.json());
 // Authentication routes
 app.use("/api/auth", authRoutes);
 
+// Staff routes
+app.use("/api/staff", staffRoutes);
+
 // Customer routes
 app.use("/api/customers", customerRoutes);
 
 //measurement routes
-app.use("/api/measurements", measurementRoutes);
+
+// Public order tracking - no login required
+app.get("/api/track/:token", trackOrderPublic);
+
+//order routes
+app.use("/api/orders", orderRoutes);
 
 // Test API
 app.get("/", (req, res) => {
