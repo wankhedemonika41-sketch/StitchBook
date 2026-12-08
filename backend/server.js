@@ -11,7 +11,9 @@ import authRoutes from "./routes/authRoutes.js";
 dotenv.config();
 
 // Configure DNS before connecting to MongoDB
-configureDNS();
+if (process.env.NODE_ENV !== "production") {
+  configureDNS();
+}
 
 // Initialize Express
 const app = express();
@@ -42,7 +44,7 @@ const startServer = async () => {
 
     const PORT = process.env.PORT || 5000;
 
-    app.listen(PORT, () => {
+    app.listen(PORT, "0.0.0.0", () => {
       console.log(`StitchBook Server running on port ${PORT}`);
     });
   } catch (error) {
