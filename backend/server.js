@@ -6,6 +6,8 @@ import cors from "cors";
 import connectDB from "./config/db.js";
 import configureDNS from "./config/dns.js";
 import authRoutes from "./routes/authRoutes.js";
+import customerRoutes from "./routes/customerRoutes.js";
+import measurementRoutes from "./routes/measurementRoutes.js";
 
 // Load environment variables
 dotenv.config();
@@ -26,8 +28,15 @@ app.use(cors({
 
 app.use(express.json());
 
+
 // Authentication routes
 app.use("/api/auth", authRoutes);
+
+// Customer routes
+app.use("/api/customers", customerRoutes);
+
+//measurement routes
+app.use("/api/measurements", measurementRoutes);
 
 // Test API
 app.get("/", (req, res) => {
