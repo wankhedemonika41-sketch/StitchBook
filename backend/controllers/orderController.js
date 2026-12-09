@@ -553,3 +553,40 @@ export const trackOrderPublic = async (req, res) => {
     });
   }
 };
+
+// Get existing tracking token for PDF generation (owner only)
+export const getOrderTrackingToken = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID"
+      });
+    }
+
+    const order = await Order.findById(id).select("+trackingToken");
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      orderCode: order.orderCode,
+      trackingToken: order.trackingToken
+    });
+
+  } catch (error) {
+    console.error("Get Tracking Token Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to retrieve tracking token"
+    });
+  }
+};

@@ -8,16 +8,13 @@ import {
   updateOrder,
   updateOrderStatus,
   regenerateTrackingToken,
-  trackOrderPublic
+  getOrderTrackingToken,
 } from "../controllers/orderController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
 import { authorizeRoles } from "../middleware/roleMiddleware.js";
 
 const router = express.Router();
-
-// Public tracking route (no login required)
-//router.get("/track/:token", trackOrderPublic);
 
 // All order routes require authentication
 router.use(protect);
@@ -40,6 +37,13 @@ router.post(
   "/:id/regenerate-tracking-token",
   authorizeRoles("owner"),
   regenerateTrackingToken
+);
+
+// Get existing tracking token for PDF generation - owner only
+router.get(
+  "/:id/tracking-token",
+  authorizeRoles("owner"),
+  getOrderTrackingToken
 );
 
 // Get one order - owner and assigned staff
