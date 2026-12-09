@@ -10,7 +10,6 @@ import StaffDashboard from './pages/staff/StaffDashboard';
 import StaffOrders from './pages/staff/StaffOrders';
 import PublicTracking from './pages/tracking/PublicTracking';
 import DeliveryCalendar from './pages/owner/DeliveryCalendar';
-import heroImage from './assets/hero.png';
 
 const features = [
   {
@@ -185,12 +184,31 @@ function LandingPage() {
         {/* About */}
         <section id="about" className="bg-[#F0E6E1] px-6 py-20">
           <div className="mx-auto grid max-w-7xl items-center gap-12 md:grid-cols-2">
-            <div>
-              <img
-                src={heroImage}
-                alt="Tailoring and fashion details"
-                className="h-[350px] w-full object-cover sm:h-[440px]"
-              />
+
+            <div className="flex min-h-[350px] flex-col justify-center border border-[#D9B8B5] bg-[#F8F4EF] p-10 sm:min-h-[440px] sm:p-14">
+              <p className="text-xs font-semibold tracking-[0.2em] text-[#96646D]">
+                THE STITCHBOOK PROMISE
+              </p>
+
+              <h3 className="mt-8 font-serif text-4xl leading-tight text-[#642D3A] sm:text-5xl">
+                Every detail,
+                <br />
+                <em className="font-normal text-[#8E5965]">
+                  in its place.
+                </em>
+              </h3>
+
+              <div className="mt-8 h-px w-16 bg-[#B98C91]" />
+
+              <p className="mt-6 max-w-sm text-sm leading-8 text-[#75696A]">
+                From the first measurement to the final stitch,
+                keep your work organised and give every creation
+                the attention it deserves.
+              </p>
+
+              <p className="mt-10 text-[10px] font-semibold tracking-[0.2em] text-[#A58E8D]">
+                MADE FOR TAILORS. BUILT FOR EVERY DETAIL.
+              </p>
             </div>
 
             <div className="md:px-8">
