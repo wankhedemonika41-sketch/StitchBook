@@ -10,6 +10,7 @@ import StaffDashboard from './pages/staff/StaffDashboard';
 import StaffOrders from './pages/staff/StaffOrders';
 import PublicTracking from './pages/tracking/PublicTracking';
 import DeliveryCalendar from './pages/owner/DeliveryCalendar';
+import heroImage from './assets/hero.png';
 
 const features = [
   {
@@ -186,7 +187,7 @@ function LandingPage() {
           <div className="mx-auto grid max-w-7xl items-center gap-12 md:grid-cols-2">
             <div>
               <img
-                src="https://images.unsplash.com/photo-1590736969955-71cc94901144?auto=format&fit=crop&w=1000&q=85"
+                src={heroImage}
                 alt="Tailoring and fashion details"
                 className="h-[350px] w-full object-cover sm:h-[440px]"
               />
@@ -331,7 +332,6 @@ function App() {
         path="/staff/orders"
         element={<StaffOrders />}
         />
-        
 
         <Route path="/track/:token" element={<PublicTracking />} />
 
