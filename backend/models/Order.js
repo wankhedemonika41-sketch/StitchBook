@@ -73,6 +73,26 @@ const orderSchema = new mongoose.Schema(
       default: "Received"
     },
 
+    // Fabric photo URL (local or Cloudinary)
+    fabricImageUrl: {
+      type: String,
+      default: null
+    },
+
+    // Name or description of the selected fabric
+    fabricName: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: [100, "Fabric name cannot exceed 100 characters"]
+    },
+
+    // Cloudinary public ID for image management
+    fabricImagePublicId: {
+      type: String,
+      default: null
+    },
+
     // Random token used for public QR tracking
     trackingToken: {
       type: String,
@@ -82,10 +102,10 @@ const orderSchema = new mongoose.Schema(
     }
   },
   {
-  timestamps: true,
-  toJSON: { virtuals: true },
-  toObject: { virtuals: true }
-}
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true }
+  }
 );
 
 // Calculate remaining payment automatically

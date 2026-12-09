@@ -10,6 +10,7 @@ import customerRoutes from "./routes/customerRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import staffRoutes from "./routes/staffRoutes.js";
 import { trackOrderPublic } from "./controllers/orderController.js";
+import path from "node:path";
 
 // Load environment variables
 dotenv.config();
@@ -29,6 +30,14 @@ app.use(cors({
 }));
 
 app.use(express.json());
+
+// Serve local uploaded images during development
+if (process.env.NODE_ENV !== "production") {
+  app.use(
+    "/uploads",
+    express.static(path.join(process.cwd(), "uploads"))
+  );
+}
 
 
 // Authentication routes

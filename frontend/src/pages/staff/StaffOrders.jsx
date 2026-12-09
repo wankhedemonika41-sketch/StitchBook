@@ -1,9 +1,10 @@
-
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import Sidebar from '../../components/Sidebar';
 
-const API = 'http://localhost:5000/api';
+import API from '../../config/api';
+
+const BACKEND_URL = API.replace(/\/api\/?$/, '');
 
 const stages = [
   'Received',
@@ -21,7 +22,7 @@ const nextStage = {
 };
 
 function StaffOrders() {
-  const token = localStorage.getItem('stitchbookToken');
+  const token = sessionStorage.getItem('stitchbookToken');
 
   const [orders, setOrders] = useState([]);
   const [search, setSearch] = useState('');
@@ -127,6 +128,20 @@ function StaffOrders() {
     return styles[status] || 'bg-gray-100 text-gray-700';
   };
 
+  // Get the correct image URL for local or Cloudinary images
+  const getFabricImageUrl = (imageUrl) => {
+    if (!imageUrl) return '';
+
+    if (
+      imageUrl.startsWith('http://') ||
+      imageUrl.startsWith('https://')
+    ) {
+      return imageUrl;
+    }
+
+    return `${BACKEND_URL}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+  };
+
   const filteredOrders = orders.filter((order) => {
     const customerName = order.customer?.name || '';
     const orderCode = order.orderCode || '';
@@ -158,7 +173,7 @@ function StaffOrders() {
           </h1>
 
           <p className="mt-2 text-sm text-[#887B7B]">
-            View your assigned orders and update their progress.
+            View your assigned orders, fabric details and update their progress.
           </p>
         </div>
 
@@ -270,12 +285,13 @@ function StaffOrders() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left">
+              <table className="w-full min-w-[1150px] text-left">
                 <thead className="bg-[#F8F4EF]">
                   <tr className="text-xs font-semibold uppercase tracking-wider text-[#887B7B]">
                     <th className="px-5 py-4">Order Code</th>
                     <th className="px-5 py-4">Customer</th>
                     <th className="px-5 py-4">Garment</th>
+                    <th className="px-5 py-4">Fabric Details</th>
                     <th className="px-5 py-4">Delivery Date</th>
                     <th className="px-5 py-4">Current Stage</th>
                     <th className="px-5 py-4">Action</th>
@@ -298,6 +314,41 @@ function StaffOrders() {
 
                       <td className="px-5 py-5 text-sm text-[#75696A]">
                         {order.garmentType}
+                      </td>
+
+                      {/* Fabric Name and Photo */}
+                      <td className="px-5 py-5">
+                        <div className="flex min-w-[180px] flex-col gap-2">
+                          <p className="text-sm font-medium text-[#642D3A]">
+                            {order.fabricName?.trim() || 'Not added yet'}
+                          </p>
+
+                          {order.fabricImageUrl ? (
+                            <a
+                              href={getFabricImageUrl(order.fabricImageUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block"
+                            >
+                              <img
+                                src={getFabricImageUrl(order.fabricImageUrl)}
+                                alt={order.fabricName || 'Fabric'}
+                                className="h-24 w-28 border border-[#E7D3CE] object-cover"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+
+                              <span className="mt-1 block text-xs text-[#96646D]">
+                                View fabric photo
+                              </span>
+                            </a>
+                          ) : (
+                            <span className="text-xs text-[#98888A]">
+                              No fabric photo uploaded
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-5 py-5 text-sm text-[#75696A]">

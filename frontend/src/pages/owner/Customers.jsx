@@ -1,10 +1,8 @@
-
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import Sidebar from '../../components/Sidebar';
+import API from '../../config/api';
 
-const API = 'http://localhost:5000/api';
 
 const emptyForm = {
   name: '',
@@ -26,7 +24,7 @@ function Customers() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const token = localStorage.getItem('stitchbookToken');
+  const token = sessionStorage.getItem('stitchbookToken');
 
   const config = {
     headers: {

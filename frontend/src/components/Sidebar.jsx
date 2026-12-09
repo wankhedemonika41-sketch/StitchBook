@@ -1,4 +1,3 @@
-
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 
 const ownerLinks = [
@@ -6,6 +5,7 @@ const ownerLinks = [
   { label: 'Customers', path: '/owner/customers' },
   { label: 'Measurements', path: '/owner/measurements' },
   { label: 'Orders', path: '/owner/orders' },
+  { label: 'Delivery Calendar', path: '/owner/calendar' },
   { label: 'Staff', path: '/owner/staff' }
 ];
 
@@ -18,14 +18,14 @@ function Sidebar({ role = 'owner' }) {
   const navigate = useNavigate();
 
   const user = JSON.parse(
-    localStorage.getItem('stitchbookUser') || '{}'
+    sessionStorage.getItem('stitchbookUser') || '{}'
   );
 
   const links = role === 'staff' ? staffLinks : ownerLinks;
 
   const logout = () => {
-    localStorage.removeItem('stitchbookToken');
-    localStorage.removeItem('stitchbookUser');
+    sessionStorage.removeItem('stitchbookToken');
+    sessionStorage.removeItem('stitchbookUser');
     navigate('/login');
   };
 

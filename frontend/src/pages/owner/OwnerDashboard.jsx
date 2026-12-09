@@ -1,10 +1,9 @@
-
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import Sidebar from '../../components/Sidebar';
 
-const API = 'http://localhost:5000/api';
+import API from '../../config/api';
 
 function OwnerDashboard() {
   const navigate = useNavigate();
@@ -14,11 +13,11 @@ function OwnerDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const user = JSON.parse(localStorage.getItem('stitchbookUser') || '{}');
+  const user = JSON.parse(sessionStorage.getItem('stitchbookUser') || '{}');
 
   useEffect(() => {
     const fetchDashboard = async () => {
-      const token = localStorage.getItem('stitchbookToken');
+      const token = sessionStorage.getItem('stitchbookToken');
 
       if (!token) {
         navigate('/login');

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import API from '../config/api';
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ function LoginPage() {
 
     try {
       const response = await axios.post(
-        'http://localhost:5000/api/auth/login',
+        `${API}/auth/login`,
         formData
       );
 
@@ -39,8 +40,8 @@ function LoginPage() {
         throw new Error('Invalid login response from server.');
       }
 
-      localStorage.setItem('stitchbookToken', token);
-      localStorage.setItem('stitchbookUser', JSON.stringify(user));
+      sessionStorage.setItem('stitchbookToken', token);
+      sessionStorage.setItem('stitchbookUser', JSON.stringify(user));
 
       if (user.role === 'owner') {
         navigate('/owner/dashboard');

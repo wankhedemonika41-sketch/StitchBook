@@ -1,13 +1,12 @@
-
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import Sidebar from '../../components/Sidebar';
 
-const API = 'http://localhost:5000/api';
+import API from '../../config/api';
 
 function StaffDashboard() {
-  const token = localStorage.getItem('stitchbookToken');
+  const token = sessionStorage.getItem('stitchbookToken');
 
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);

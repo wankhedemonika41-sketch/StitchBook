@@ -9,10 +9,12 @@ import {
   updateOrderStatus,
   regenerateTrackingToken,
   getOrderTrackingToken,
+  uploadFabricImage
 } from "../controllers/orderController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
 import { authorizeRoles } from "../middleware/roleMiddleware.js";
+import uploadFabric from "../middleware/fabricUpload.js";
 
 const router = express.Router();
 
@@ -44,6 +46,14 @@ router.get(
   "/:id/tracking-token",
   authorizeRoles("owner"),
   getOrderTrackingToken
+);
+
+// Upload fabric image - owner only
+router.post(
+  "/:id/fabric-image",
+  authorizeRoles("owner"),
+  uploadFabric.single("fabricImage"),
+  uploadFabricImage
 );
 
 // Get one order - owner and assigned staff

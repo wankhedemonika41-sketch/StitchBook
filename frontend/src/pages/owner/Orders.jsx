@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -6,7 +5,9 @@ import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import Sidebar from "../../components/Sidebar";
 
-const API = "http://localhost:5000/api";
+import API from '../../config/api';
+
+const BACKEND_URL = API.replace(/\/api\/?$/, "");
 
 const garmentFields = {
   Blouse: [
@@ -75,10 +76,22 @@ function formatMeasurementLabel(field) {
     .replace(/^./, (letter) => letter.toUpperCase());
 }
 
+// Convert a local relative image URL into a complete backend URL.
+// Cloudinary URLs are already absolute and are returned unchanged.
+function getFabricImageUrl(imageUrl) {
+  if (!imageUrl) return "";
+
+  if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
+    return imageUrl;
+  }
+
+  return `${BACKEND_URL}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
+}
+
 function Orders() {
   const navigate = useNavigate();
 
-  const token = localStorage.getItem("stitchbookToken");
+  const token = sessionStorage.getItem("stitchbookToken");
 
   const headers = {
     Authorization: `Bearer ${token}`,
@@ -95,6 +108,14 @@ function Orders() {
   const [saving, setSaving] = useState(false);
   const [measurementLoading, setMeasurementLoading] = useState(false);
   const [generatingSlipId, setGeneratingSlipId] = useState(null);
+
+  // Fabric photo states
+  const [fabricFiles, setFabricFiles] = useState({});
+  const [fabricPreviews, setFabricPreviews] = useState({});
+  const [uploadingFabricId, setUploadingFabricId] = useState(null);
+
+  // Fabric name state for individual orders
+  const [fabricNames, setFabricNames] = useState({});
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -120,6 +141,15 @@ function Orders() {
     fetchInitialData();
   }, []);
 
+  // Clean up temporary preview URLs when the page unmounts.
+  useEffect(() => {
+    return () => {
+      Object.values(fabricPreviews).forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+    };
+  }, [fabricPreviews]);
+
   const fetchInitialData = async () => {
     try {
       setLoading(true);
@@ -139,8 +169,8 @@ function Orders() {
       console.error("Orders page error:", err);
 
       if (err.response?.status === 401) {
-        localStorage.removeItem("stitchbookToken");
-        localStorage.removeItem("stitchbookUser");
+        sessionStorage.removeItem("stitchbookToken");
+        sessionStorage.removeItem("stitchbookUser");
         navigate("/login");
         return;
       }
@@ -292,6 +322,136 @@ function Orders() {
     }
   };
 
+  // Select and preview a fabric image.
+  const handleFabricFileChange = (orderId, file) => {
+    setError("");
+    setSuccess("");
+
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("Only JPG, PNG and WEBP images are allowed.");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Fabric image must be smaller than 5 MB.");
+      return;
+    }
+
+    // Remove the previous temporary preview for this order.
+    if (fabricPreviews[orderId]) {
+      URL.revokeObjectURL(fabricPreviews[orderId]);
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+
+    setFabricFiles((previous) => ({
+      ...previous,
+      [orderId]: file,
+    }));
+
+    setFabricPreviews((previous) => ({
+      ...previous,
+      [orderId]: previewUrl,
+    }));
+  };
+
+  // Update fabric name for an individual order.
+  const handleFabricNameChange = (orderId, value) => {
+    setFabricNames((previous) => ({
+      ...previous,
+      [orderId]: value,
+    }));
+  };
+
+  // Upload or replace the fabric image and name for an order.
+  const handleFabricUpload = async (order) => {
+    const file = fabricFiles[order._id];
+    const fabricName = fabricNames[order._id]?.trim();
+
+    if (!fabricName) {
+      setError("Please enter the fabric name.");
+      return;
+    }
+
+    if (fabricName.length > 100) {
+      setError("Fabric name cannot exceed 100 characters.");
+      return;
+    }
+
+    if (!file) {
+      setError("Please select a fabric image first.");
+      return;
+    }
+
+    try {
+      setUploadingFabricId(order._id);
+      setError("");
+      setSuccess("");
+
+      const formData = new FormData();
+      formData.append("fabricName", fabricName);
+      formData.append("fabricImage", file);
+
+      const response = await axios.post(
+        `${API}/orders/${order._id}/fabric-image`,
+        formData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      setSuccess(
+        response.data.message ||
+          `Fabric details uploaded for ${order.orderCode}.`
+      );
+
+      // Clear the selected file and its temporary preview.
+      if (fabricPreviews[order._id]) {
+        URL.revokeObjectURL(fabricPreviews[order._id]);
+      }
+
+      setFabricFiles((previous) => {
+        const updated = { ...previous };
+        delete updated[order._id];
+        return updated;
+      });
+
+      setFabricPreviews((previous) => {
+        const updated = { ...previous };
+        delete updated[order._id];
+        return updated;
+      });
+
+      setFabricNames((previous) => {
+        const updated = { ...previous };
+        delete updated[order._id];
+        return updated;
+      });
+
+      // Fetch the updated order, including its saved image URL and name.
+      await fetchOrders();
+    } catch (err) {
+      console.error("Fabric upload error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to upload fabric details. Please try again."
+      );
+    } finally {
+      setUploadingFabricId(null);
+    }
+  };
+
   // Generate PDF order slip with QR code
   const handleDownloadSlip = async (order) => {
     setError("");
@@ -300,8 +460,6 @@ function Orders() {
     try {
       setGeneratingSlipId(order._id);
 
-      // Retrieve the existing tracking token.
-      // This endpoint must be owner-only.
       const tokenResponse = await axios.get(
         `${API}/orders/${order._id}/tracking-token`,
         { headers }
@@ -313,21 +471,18 @@ function Orders() {
         throw new Error("Tracking token was not returned by the server.");
       }
 
-      // Build the public tracking URL.
       const frontendBaseUrl = (
         import.meta.env.VITE_FRONTEND_URL || window.location.origin
       ).replace(/\/+$/, "");
 
       const trackingUrl = `${frontendBaseUrl}/track/${trackingToken}`;
 
-      // Generate QR code.
       const qrCodeImage = await QRCode.toDataURL(trackingUrl, {
         width: 300,
         margin: 2,
         errorCorrectionLevel: "M",
       });
 
-      // Create A5 PDF.
       const doc = new jsPDF({
         orientation: "portrait",
         unit: "mm",
@@ -340,7 +495,6 @@ function Orders() {
 
       let y = 17;
 
-      // Header
       doc.setTextColor(100, 45, 58);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(22);
@@ -360,7 +514,6 @@ function Orders() {
 
       y += 10;
 
-      // Order code
       doc.setFont("helvetica", "bold");
       doc.setFontSize(12);
       doc.setTextColor(100, 45, 58);
@@ -400,7 +553,6 @@ function Orders() {
 
       y += 2;
 
-      // Measurement details
       doc.setDrawColor(217, 198, 193);
       doc.line(margin, y, pageWidth - margin, y);
 
@@ -438,7 +590,6 @@ function Orders() {
 
       y += 3;
 
-      // Payment details
       doc.setDrawColor(217, 198, 193);
       doc.line(margin, y, pageWidth - margin, y);
 
@@ -470,13 +621,11 @@ function Orders() {
         `Rs. ${getBalance(order).toLocaleString("en-IN")}`
       );
 
-      // QR code section
       y += 3;
 
       const qrSize = 38;
       const qrX = (pageWidth - qrSize) / 2;
 
-      // If the QR section would exceed the page, add another page.
       if (y + qrSize + 20 > doc.internal.pageSize.getHeight() - 10) {
         doc.addPage();
         y = 20;
@@ -515,7 +664,6 @@ function Orders() {
         { align: "center" }
       );
 
-      // Download PDF.
       doc.save(`${order.orderCode}-slip.pdf`);
 
       setSuccess(`PDF slip downloaded for ${order.orderCode}.`);
@@ -926,7 +1074,7 @@ function Orders() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px] text-left">
+              <table className="w-full min-w-[1250px] text-left">
                 <thead>
                   <tr className="border-b border-[#E9DED9] text-xs uppercase tracking-wider text-[#887B7D]">
                     <th className="px-4 py-4 font-medium">Order</th>
@@ -937,76 +1085,166 @@ function Orders() {
                     <th className="px-4 py-4 font-medium">Total</th>
                     <th className="px-4 py-4 font-medium">Balance</th>
                     <th className="px-4 py-4 font-medium">Stage</th>
+                    <th className="px-4 py-4 font-medium">Fabric Details</th>
                     <th className="px-4 py-4 font-medium">Action</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {filteredOrders.map((order) => (
-                    <tr
-                      key={order._id}
-                      className="border-b border-[#F0E9E5] text-sm last:border-0 hover:bg-[#FBF8F5]"
-                    >
-                      <td className="px-4 py-5 font-medium text-[#642D3A]">
-                        {order.orderCode}
-                      </td>
+                  {filteredOrders.map((order) => {
+                    const savedImageUrl = getFabricImageUrl(
+                      order.fabricImageUrl
+                    );
 
-                      <td className="px-4 py-5">
-                        <p className="font-medium text-[#292426]">
-                          {order.customer?.name || "Customer"}
-                        </p>
+                    const previewUrl = fabricPreviews[order._id];
+                    const displayedImage = previewUrl || savedImageUrl;
 
-                        <p className="mt-1 text-xs text-[#887B7D]">
-                          {order.customer?.phone || ""}
-                        </p>
-                      </td>
+                    return (
+                      <tr
+                        key={order._id}
+                        className="border-b border-[#F0E9E5] text-sm last:border-0 hover:bg-[#FBF8F5]"
+                      >
+                        <td className="px-4 py-5 font-medium text-[#642D3A]">
+                          {order.orderCode}
+                        </td>
 
-                      <td className="px-4 py-5">{order.garmentType}</td>
+                        <td className="px-4 py-5">
+                          <p className="font-medium text-[#292426]">
+                            {order.customer?.name || "Customer"}
+                          </p>
 
-                      <td className="px-4 py-5 whitespace-nowrap">
-                        {formatDate(order.deliveryDate)}
-                      </td>
+                          <p className="mt-1 text-xs text-[#887B7D]">
+                            {order.customer?.phone || ""}
+                          </p>
+                        </td>
 
-                      <td className="px-4 py-5">
-                        {order.assignedStaff?.name || "Not assigned"}
-                      </td>
+                        <td className="px-4 py-5">{order.garmentType}</td>
 
-                      <td className="px-4 py-5 whitespace-nowrap">
-                        ₹{Number(order.totalPrice || 0).toLocaleString("en-IN")}
-                      </td>
+                        <td className="px-4 py-5 whitespace-nowrap">
+                          {formatDate(order.deliveryDate)}
+                        </td>
 
-                      <td className="px-4 py-5 whitespace-nowrap font-medium text-[#642D3A]">
-                        ₹{getBalance(order).toLocaleString("en-IN")}
-                      </td>
+                        <td className="px-4 py-5">
+                          {order.assignedStaff?.name || "Not assigned"}
+                        </td>
 
-                      <td className="px-4 py-5">
-                        <span className="inline-block whitespace-nowrap rounded-full bg-[#F0E5E2] px-3 py-1.5 text-xs font-medium text-[#642D3A]">
-                          {order.status}
-                        </span>
-                      </td>
+                        <td className="px-4 py-5 whitespace-nowrap">
+                          ₹{Number(order.totalPrice || 0).toLocaleString("en-IN")}
+                        </td>
 
-                      <td className="px-4 py-5">
-                        <div className="flex items-center gap-4">
-                          <button
-                            onClick={() => openEditModal(order)}
-                            className="font-medium text-[#8B5360] underline underline-offset-4 hover:text-[#642D3A]"
-                          >
-                            Edit
-                          </button>
+                        <td className="px-4 py-5 whitespace-nowrap font-medium text-[#642D3A]">
+                          ₹{getBalance(order).toLocaleString("en-IN")}
+                        </td>
 
-                          <button
-                            onClick={() => handleDownloadSlip(order)}
-                            disabled={generatingSlipId === order._id}
-                            className="whitespace-nowrap font-medium text-[#642D3A] underline underline-offset-4 hover:text-[#8B5360] disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {generatingSlipId === order._id
-                              ? "Generating..."
-                              : "Download PDF"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="px-4 py-5">
+                          <span className="inline-block whitespace-nowrap rounded-full bg-[#F0E5E2] px-3 py-1.5 text-xs font-medium text-[#642D3A]">
+                            {order.status}
+                          </span>
+                        </td>
+
+                        {/* Fabric Name, Photo Upload and Preview */}
+                        <td className="px-4 py-5">
+                          <div className="w-48 space-y-3">
+
+                            <div>
+                              <p className="mb-1 text-xs font-medium text-[#887B7D]">
+                                Saved fabric name
+                              </p>
+
+                              <p className="font-medium text-[#642D3A]">
+                                {order.fabricName || "Not added yet"}
+                              </p>
+                            </div>
+
+                            {displayedImage ? (
+                              <img
+                                src={displayedImage}
+                                alt={`Fabric for ${order.orderCode}`}
+                                className="h-24 w-36 rounded-xl border border-[#E9DED9] object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-24 w-36 items-center justify-center rounded-xl border border-dashed border-[#D9C6C1] bg-[#FBF8F5] text-xs text-[#887B7D]">
+                                No fabric photo
+                              </div>
+                            )}
+
+                            <div>
+                              <label className="mb-1 block text-xs font-medium text-[#51464A]">
+                                Fabric name
+                              </label>
+
+                              <input
+                                type="text"
+                                value={fabricNames[order._id] ?? ""}
+                                onChange={(e) =>
+                                  handleFabricNameChange(
+                                    order._id,
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="e.g. Royal Maroon Silk"
+                                maxLength={100}
+                                className="w-full rounded-lg border border-[#E8DDD8] bg-white px-3 py-2 text-xs text-[#292426] outline-none focus:border-[#642D3A]"
+                              />
+                            </div>
+
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              onChange={(e) =>
+                                handleFabricFileChange(
+                                  order._id,
+                                  e.target.files?.[0]
+                                )
+                              }
+                              className="block w-full text-xs text-[#887B7D] file:mr-2 file:rounded-lg file:border-0 file:bg-[#F0E5E2] file:px-3 file:py-2 file:text-xs file:font-medium file:text-[#642D3A] hover:file:bg-[#E7D3CE]"
+                            />
+
+                            {(fabricFiles[order._id] ||
+                              fabricNames[order._id]?.trim()) && (
+                              <button
+                                type="button"
+                                onClick={() => handleFabricUpload(order)}
+                                disabled={uploadingFabricId === order._id}
+                                className="w-full rounded-lg bg-[#642D3A] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#4F202C] disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {uploadingFabricId === order._id
+                                  ? "Uploading..."
+                                  : "Save fabric details"}
+                              </button>
+                            )}
+
+                            {previewUrl && (
+                              <p className="text-xs text-[#8B5360]">
+                                Preview selected
+                              </p>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-5">
+                          <div className="flex flex-col items-start gap-4">
+                            <button
+                              onClick={() => openEditModal(order)}
+                              className="font-medium text-[#8B5360] underline underline-offset-4 hover:text-[#642D3A]"
+                            >
+                              Edit
+                            </button>
+
+                            <button
+                              onClick={() => handleDownloadSlip(order)}
+                              disabled={generatingSlipId === order._id}
+                              className="whitespace-nowrap font-medium text-[#642D3A] underline underline-offset-4 hover:text-[#8B5360] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {generatingSlipId === order._id
+                                ? "Generating..."
+                                : "Download PDF"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

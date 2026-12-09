@@ -1,11 +1,17 @@
 
 import mongoose from "mongoose";
-import crypto from "node:crypto";
 
 import Order from "../models/Order.js";
 import Customer from "../models/Customer.js";
 import MeasurementSet from "../models/MeasurementSet.js";
 import User from "../models/User.js";
+
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import cloudinary, {
+  configureCloudinary
+} from "../config/cloudinary.js";
 
 // Allowed order stages
 const orderStages = [
@@ -587,6 +593,119 @@ export const getOrderTrackingToken = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to retrieve tracking token"
+    });
+  }
+};
+
+
+export const uploadFabricImage = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const fabricName = req.body.fabricName?.trim();
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID"
+      });
+    }
+
+    if (!fabricName) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter the fabric name"
+      });
+    }
+
+    if (fabricName.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Fabric name cannot exceed 100 characters"
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a fabric image"
+      });
+    }
+
+    const order = await Order.findById(id);
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found"
+      });
+    }
+
+    let imageUrl;
+    let publicId = null;
+
+    if (process.env.NODE_ENV === "production") {
+      // Permanent online storage using Cloudinary
+      configureCloudinary();
+
+      const uploadResult = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: "stitchbook/fabrics",
+            resource_type: "image"
+          },
+          (error, result) => {
+            if (error) reject(error);
+            else resolve(result);
+          }
+        );
+
+        stream.end(req.file.buffer);
+      });
+
+      imageUrl = uploadResult.secure_url;
+      publicId = uploadResult.public_id;
+    } else {
+      // Local storage during development
+      const uploadDirectory = path.join(
+        process.cwd(),
+        "uploads",
+        "fabrics"
+      );
+
+      await fs.mkdir(uploadDirectory, {
+        recursive: true
+      });
+
+      const extension = path.extname(req.file.originalname).toLowerCase();
+      const filename = `${crypto.randomUUID()}${extension}`;
+
+      const filePath = path.join(uploadDirectory, filename);
+
+      await fs.writeFile(filePath, req.file.buffer);
+
+      imageUrl = `/uploads/fabrics/${filename}`;
+    }
+
+    // Save fabric details in MongoDB
+    order.fabricName = fabricName;
+    order.fabricImageUrl = imageUrl;
+    order.fabricImagePublicId = publicId;
+
+    await order.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Fabric details uploaded successfully",
+      fabricName: order.fabricName,
+      fabricImageUrl: order.fabricImageUrl
+    });
+
+  } catch (error) {
+    console.error("Fabric Image Upload Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to upload fabric details"
     });
   }
 };

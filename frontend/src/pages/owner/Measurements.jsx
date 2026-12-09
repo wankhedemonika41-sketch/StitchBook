@@ -1,10 +1,9 @@
-
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import Sidebar from '../../components/Sidebar';
 
-const API = 'http://localhost:5000/api';
+import API from '../../config/api';
 
 const measurementFields = {
   Blouse: [
@@ -27,7 +26,7 @@ const formatLabel = field =>
 
 function Measurements() {
   const navigate = useNavigate();
-  const token = localStorage.getItem('stitchbookToken');
+  const token = sessionStorage.getItem('stitchbookToken');
 
   const config = {
     headers: { Authorization: `Bearer ${token}` }
