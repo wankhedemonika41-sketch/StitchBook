@@ -1,6 +1,7 @@
 
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import User from "../models/User.js";
 
 // Generate JWT Token
@@ -99,9 +100,11 @@ export const createStaff = async (req, res) => {
       });
     }
 
-    if (typeof name !== "string" ||
-        typeof email !== "string" ||
-        typeof password !== "string") {
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid input types"
@@ -152,7 +155,8 @@ export const createStaff = async (req, res) => {
         name: staff.name,
         email: staff.email,
         role: staff.role,
-        isActive: staff.isActive
+        isActive: staff.isActive,
+        createdAt: staff.createdAt
       }
     });
 
@@ -169,6 +173,143 @@ export const createStaff = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to create staff account"
+    });
+  }
+};
+
+// GET ALL STAFF MEMBERS, INCLUDING INACTIVE (OWNER ONLY)
+export const getStaff = async (req, res) => {
+  try {
+    const staff = await User.find({
+      role: "staff"
+    })
+      .select("name email role isActive createdAt")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: staff.length,
+      staff
+    });
+
+  } catch (error) {
+    console.error("Get Staff Error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch staff members"
+    });
+  }
+};
+
+// ACTIVATE OR DEACTIVATE STAFF (OWNER ONLY)
+export const updateStaffStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isActive } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid staff ID"
+      });
+    }
+
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isActive must be true or false"
+      });
+    }
+
+    const staff = await User.findOne({
+      _id: id,
+      role: "staff"
+    });
+
+    if (!staff) {
+      return res.status(404).json({
+        success: false,
+        message: "Staff member not found"
+      });
+    }
+
+    staff.isActive = isActive;
+    await staff.save();
+
+    return res.status(200).json({
+      success: true,
+      message: isActive
+        ? "Staff account activated successfully"
+        : "Staff account deactivated successfully",
+      staff: {
+        id: staff._id,
+        name: staff.name,
+        email: staff.email,
+        role: staff.role,
+        isActive: staff.isActive
+      }
+    });
+
+  } catch (error) {
+    console.error("Update Staff Status Error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update staff status"
+    });
+  }
+};
+
+// CHANGE STAFF PASSWORD (OWNER ONLY)
+export const changeStaffPassword = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { newPassword } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid staff ID"
+      });
+    }
+
+    if (
+      typeof newPassword !== "string" ||
+      newPassword.length < 8
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain at least 8 characters"
+      });
+    }
+
+    const staff = await User.findOne({
+      _id: id,
+      role: "staff"
+    }).select("+password");
+
+    if (!staff) {
+      return res.status(404).json({
+        success: false,
+        message: "Staff member not found"
+      });
+    }
+
+    staff.password = await bcrypt.hash(newPassword, 12);
+    await staff.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Staff password changed successfully"
+    });
+
+  } catch (error) {
+    console.error("Change Staff Password Error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to change staff password"
     });
   }
 };
