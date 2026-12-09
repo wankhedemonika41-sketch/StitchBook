@@ -8,6 +8,7 @@ import Orders from './pages/owner/Orders';
 import Staff from './pages/owner/Staff';
 import StaffDashboard from './pages/staff/StaffDashboard';
 import StaffOrders from './pages/staff/StaffOrders';
+import PublicTracking from './pages/tracking/PublicTracking';
 
 const features = [
   {
@@ -371,6 +372,8 @@ function App() {
         element={<StaffOrders />}
         />
         
+
+        <Route path="/track/:token" element={<PublicTracking />} />
       </Routes>
     </BrowserRouter>
   );

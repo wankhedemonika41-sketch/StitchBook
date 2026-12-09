@@ -2,46 +2,25 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import { jsPDF } from "jspdf";
+import QRCode from "qrcode";
 import Sidebar from "../../components/Sidebar";
 
 const API = "http://localhost:5000/api";
 
 const garmentFields = {
   Blouse: [
-    "bust",
-    "waist",
-    "shoulder",
-    "blouseLength",
-    "sleeveLength",
-    "armhole",
-    "neckDepth",
-    "frontNeckWidth",
-    "backNeckDepth",
-    "underBust",
+    "bust", "waist", "shoulder", "blouseLength",
+    "sleeveLength", "armhole", "neckDepth",
+    "frontNeckWidth", "backNeckDepth", "underBust",
   ],
   Kurta: [
-    "chest",
-    "waist",
-    "hip",
-    "shoulder",
-    "kurtaLength",
-    "sleeveLength",
-    "armhole",
-    "neckDepth",
-    "neckWidth",
-    "wrist",
+    "chest", "waist", "hip", "shoulder", "kurtaLength",
+    "sleeveLength", "armhole", "neckDepth", "neckWidth", "wrist",
   ],
   Shirt: [
-    "chest",
-    "waist",
-    "hip",
-    "shoulder",
-    "shirtLength",
-    "sleeveLength",
-    "neck",
-    "sleeveOpening",
-    "cuff",
-    "armhole",
+    "chest", "waist", "hip", "shoulder", "shirtLength",
+    "sleeveLength", "neck", "sleeveOpening", "cuff", "armhole",
   ],
 };
 
@@ -90,6 +69,12 @@ function getBalance(order) {
   return Number(order.totalPrice || 0) - Number(order.advancePaid || 0);
 }
 
+function formatMeasurementLabel(field) {
+  return field
+    .replace(/([A-Z])/g, " $1")
+    .replace(/^./, (letter) => letter.toUpperCase());
+}
+
 function Orders() {
   const navigate = useNavigate();
 
@@ -109,6 +94,7 @@ function Orders() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [measurementLoading, setMeasurementLoading] = useState(false);
+  const [generatingSlipId, setGeneratingSlipId] = useState(null);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -146,17 +132,9 @@ function Orders() {
           axios.get(`${API}/orders`, { headers }),
         ]);
 
-      setCustomers(
-        getArray(customerResponse, ["customers"])
-      );
-
-      setStaff(
-        getArray(staffResponse, ["staff"])
-      );
-
-      setOrders(
-        getArray(orderResponse, ["orders"])
-      );
+      setCustomers(getArray(customerResponse, ["customers"]));
+      setStaff(getArray(staffResponse, ["staff"]));
+      setOrders(getArray(orderResponse, ["orders"]));
     } catch (err) {
       console.error("Orders page error:", err);
 
@@ -314,6 +292,246 @@ function Orders() {
     }
   };
 
+  // Generate PDF order slip with QR code
+  const handleDownloadSlip = async (order) => {
+    setError("");
+    setSuccess("");
+
+    try {
+      setGeneratingSlipId(order._id);
+
+      // Retrieve the existing tracking token.
+      // This endpoint must be owner-only.
+      const tokenResponse = await axios.get(
+        `${API}/orders/${order._id}/tracking-token`,
+        { headers }
+      );
+
+      const trackingToken = tokenResponse.data?.trackingToken;
+
+      if (!trackingToken) {
+        throw new Error("Tracking token was not returned by the server.");
+      }
+
+      // Build the public tracking URL.
+      const frontendBaseUrl = (
+        import.meta.env.VITE_FRONTEND_URL || window.location.origin
+      ).replace(/\/+$/, "");
+
+      const trackingUrl = `${frontendBaseUrl}/track/${trackingToken}`;
+
+      // Generate QR code.
+      const qrCodeImage = await QRCode.toDataURL(trackingUrl, {
+        width: 300,
+        margin: 2,
+        errorCorrectionLevel: "M",
+      });
+
+      // Create A5 PDF.
+      const doc = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a5",
+      });
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 15;
+      const contentWidth = pageWidth - margin * 2;
+
+      let y = 17;
+
+      // Header
+      doc.setTextColor(100, 45, 58);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(22);
+      doc.text("StitchBook", margin, y);
+
+      y += 7;
+
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(120, 100, 103);
+      doc.text("TAILORING ORDER SLIP", margin, y);
+
+      y += 7;
+
+      doc.setDrawColor(217, 198, 193);
+      doc.line(margin, y, pageWidth - margin, y);
+
+      y += 10;
+
+      // Order code
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(100, 45, 58);
+      doc.text("Order Details", margin, y);
+
+      y += 7;
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(41, 36, 38);
+
+      const addDetail = (label, value) => {
+        doc.setFont("helvetica", "bold");
+        doc.text(`${label}:`, margin, y);
+
+        doc.setFont("helvetica", "normal");
+
+        const labelWidth = 35;
+        const lines = doc.splitTextToSize(
+          String(value ?? "Not available"),
+          contentWidth - labelWidth
+        );
+
+        doc.text(lines, margin + labelWidth, y);
+
+        y += Math.max(6, lines.length * 4.5);
+      };
+
+      addDetail("Order Code", order.orderCode);
+      addDetail("Customer", order.customer?.name || "Customer");
+      addDetail("Phone", order.customer?.phone || "Not available");
+      addDetail("Garment", order.garmentType);
+      addDetail("Current Stage", order.status);
+      addDetail("Order Date", formatDate(order.createdAt));
+      addDetail("Delivery Date", formatDate(order.deliveryDate));
+      addDetail("Assigned Staff", order.assignedStaff?.name || "Not assigned");
+
+      y += 2;
+
+      // Measurement details
+      doc.setDrawColor(217, 198, 193);
+      doc.line(margin, y, pageWidth - margin, y);
+
+      y += 8;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(100, 45, 58);
+      doc.text("Measurements", margin, y);
+
+      y += 7;
+
+      const measurements =
+        order.measurementSet?.measurements || {};
+
+      const measurementEntries = Object.entries(measurements);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(41, 36, 38);
+
+      if (measurementEntries.length > 0) {
+        measurementEntries.forEach(([field, value]) => {
+          const label = formatMeasurementLabel(field);
+
+          doc.text(`${label}:`, margin, y);
+          doc.text(`${value} in`, margin + 55, y);
+
+          y += 5;
+        });
+      } else {
+        doc.text("No measurement details available.", margin, y);
+        y += 6;
+      }
+
+      y += 3;
+
+      // Payment details
+      doc.setDrawColor(217, 198, 193);
+      doc.line(margin, y, pageWidth - margin, y);
+
+      y += 8;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(100, 45, 58);
+      doc.text("Payment Details", margin, y);
+
+      y += 7;
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(41, 36, 38);
+
+      addDetail(
+        "Total Price",
+        `Rs. ${Number(order.totalPrice || 0).toLocaleString("en-IN")}`
+      );
+
+      addDetail(
+        "Advance Paid",
+        `Rs. ${Number(order.advancePaid || 0).toLocaleString("en-IN")}`
+      );
+
+      addDetail(
+        "Balance Due",
+        `Rs. ${getBalance(order).toLocaleString("en-IN")}`
+      );
+
+      // QR code section
+      y += 3;
+
+      const qrSize = 38;
+      const qrX = (pageWidth - qrSize) / 2;
+
+      // If the QR section would exceed the page, add another page.
+      if (y + qrSize + 20 > doc.internal.pageSize.getHeight() - 10) {
+        doc.addPage();
+        y = 20;
+      }
+
+      doc.addImage(
+        qrCodeImage,
+        "PNG",
+        qrX,
+        y,
+        qrSize,
+        qrSize
+      );
+
+      y += qrSize + 6;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(100, 45, 58);
+      doc.text(
+        "Scan QR code to track your order",
+        pageWidth / 2,
+        y,
+        { align: "center" }
+      );
+
+      y += 6;
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(120, 100, 103);
+      doc.text(
+        "Track your order status online using this QR code.",
+        pageWidth / 2,
+        y,
+        { align: "center" }
+      );
+
+      // Download PDF.
+      doc.save(`${order.orderCode}-slip.pdf`);
+
+      setSuccess(`PDF slip downloaded for ${order.orderCode}.`);
+    } catch (err) {
+      console.error("PDF generation error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to generate the PDF order slip."
+      );
+    } finally {
+      setGeneratingSlipId(null);
+    }
+  };
+
   const openEditModal = (order) => {
     setEditingOrder(order);
 
@@ -400,11 +618,8 @@ function Orders() {
 
   return (
     <div className="min-h-screen bg-[#F8F4EF] text-[#292426] md:flex">
-
-      {/* Shared Sidebar */}
       <Sidebar role="owner" />
 
-      {/* Main Content */}
       <main className="min-w-0 flex-1 px-5 py-8 md:px-9 lg:px-12">
 
         {/* Page Heading */}
@@ -447,18 +662,9 @@ function Orders() {
         {/* Statistics */}
         <div className="mb-9 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
-            {
-              label: "Total orders",
-              value: orders.length,
-            },
-            {
-              label: "Active orders",
-              value: activeOrders,
-            },
-            {
-              label: "Delivered orders",
-              value: deliveredOrders,
-            },
+            { label: "Total orders", value: orders.length },
+            { label: "Active orders", value: activeOrders },
+            { label: "Delivered orders", value: deliveredOrders },
             {
               label: "Outstanding balance",
               value: `₹${totalBalance.toLocaleString("en-IN")}`,
@@ -468,9 +674,7 @@ function Orders() {
               key={item.label}
               className="rounded-2xl border border-[#E9DED9] bg-white p-5"
             >
-              <p className="text-sm text-[#887B7D]">
-                {item.label}
-              </p>
+              <p className="text-sm text-[#887B7D]">{item.label}</p>
 
               <h3 className="mt-3 font-serif text-3xl text-[#642D3A]">
                 {item.value}
@@ -498,11 +702,8 @@ function Orders() {
           <form onSubmit={handleCreateOrder}>
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
 
-              {/* Customer */}
               <div>
-                <label className={labelClass}>
-                  Select customer
-                </label>
+                <label className={labelClass}>Select customer</label>
 
                 <select
                   name="customerId"
@@ -514,21 +715,15 @@ function Orders() {
                   <option value="">Choose customer</option>
 
                   {customers.map((customer) => (
-                    <option
-                      key={customer._id}
-                      value={customer._id}
-                    >
+                    <option key={customer._id} value={customer._id}>
                       {customer.name} - {customer.phone}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Garment */}
               <div>
-                <label className={labelClass}>
-                  Garment type
-                </label>
+                <label className={labelClass}>Garment type</label>
 
                 <select
                   name="garmentType"
@@ -543,11 +738,8 @@ function Orders() {
                 </select>
               </div>
 
-              {/* Staff */}
               <div>
-                <label className={labelClass}>
-                  Assign staff
-                </label>
+                <label className={labelClass}>Assign staff</label>
 
                 <select
                   name="assignedStaff"
@@ -559,21 +751,15 @@ function Orders() {
                   <option value="">Choose staff member</option>
 
                   {staff.map((member) => (
-                    <option
-                      key={member._id}
-                      value={member._id}
-                    >
+                    <option key={member._id} value={member._id}>
                       {member.name}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Delivery Date */}
               <div>
-                <label className={labelClass}>
-                  Delivery date
-                </label>
+                <label className={labelClass}>Delivery date</label>
 
                 <input
                   type="date"
@@ -586,11 +772,8 @@ function Orders() {
                 />
               </div>
 
-              {/* Total Price */}
               <div>
-                <label className={labelClass}>
-                  Total price (₹)
-                </label>
+                <label className={labelClass}>Total price (₹)</label>
 
                 <input
                   type="number"
@@ -605,11 +788,8 @@ function Orders() {
                 />
               </div>
 
-              {/* Advance */}
               <div>
-                <label className={labelClass}>
-                  Advance payment (₹)
-                </label>
+                <label className={labelClass}>Advance payment (₹)</label>
 
                 <input
                   type="number"
@@ -746,7 +926,7 @@ function Orders() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left">
+              <table className="w-full min-w-[1050px] text-left">
                 <thead>
                   <tr className="border-b border-[#E9DED9] text-xs uppercase tracking-wider text-[#887B7D]">
                     <th className="px-4 py-4 font-medium">Order</th>
@@ -781,9 +961,7 @@ function Orders() {
                         </p>
                       </td>
 
-                      <td className="px-4 py-5">
-                        {order.garmentType}
-                      </td>
+                      <td className="px-4 py-5">{order.garmentType}</td>
 
                       <td className="px-4 py-5 whitespace-nowrap">
                         {formatDate(order.deliveryDate)}
@@ -808,12 +986,24 @@ function Orders() {
                       </td>
 
                       <td className="px-4 py-5">
-                        <button
-                          onClick={() => openEditModal(order)}
-                          className="font-medium text-[#8B5360] underline underline-offset-4 hover:text-[#642D3A]"
-                        >
-                          Edit
-                        </button>
+                        <div className="flex items-center gap-4">
+                          <button
+                            onClick={() => openEditModal(order)}
+                            className="font-medium text-[#8B5360] underline underline-offset-4 hover:text-[#642D3A]"
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            onClick={() => handleDownloadSlip(order)}
+                            disabled={generatingSlipId === order._id}
+                            className="whitespace-nowrap font-medium text-[#642D3A] underline underline-offset-4 hover:text-[#8B5360] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {generatingSlipId === order._id
+                              ? "Generating..."
+                              : "Download PDF"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -854,9 +1044,7 @@ function Orders() {
 
             <form onSubmit={handleEditOrder} className="space-y-5">
               <div>
-                <label className={labelClass}>
-                  Delivery date
-                </label>
+                <label className={labelClass}>Delivery date</label>
 
                 <input
                   type="date"
@@ -873,9 +1061,7 @@ function Orders() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Total price (₹)
-                </label>
+                <label className={labelClass}>Total price (₹)</label>
 
                 <input
                   type="number"
@@ -894,9 +1080,7 @@ function Orders() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Advance payment (₹)
-                </label>
+                <label className={labelClass}>Advance payment (₹)</label>
 
                 <input
                   type="number"
@@ -915,9 +1099,7 @@ function Orders() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Assigned staff
-                </label>
+                <label className={labelClass}>Assigned staff</label>
 
                 <select
                   value={editForm.assignedStaff}
